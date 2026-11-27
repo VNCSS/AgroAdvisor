@@ -17,9 +17,10 @@ class GeminiAiService implements AiService {
       '''Especialista em fitossanidade. Analise a imagem e responda APENAS com JSON, sem texto extra.
 
 Formato obrigatório:
-{"pestName":"<máx 40 chars>","riskLevel":"alto","description":"<máx 120 chars>","recommendation":"<máx 120 chars>","confidenceScore":0.85,"detectedIssues":["<máx 30 chars>"]}
+{"pestName":"<máx 40 chars>","category":"disease","riskLevel":"alto","description":"<máx 120 chars>","recommendation":"<máx 120 chars>","confidenceScore":0.85,"detectedIssues":["<máx 30 chars>"]}
 
 Regras:
+- category: classifique o problema principal de pestName como "disease" (doença), "pest" (praga), "soil" (problema de solo ou nutrição) ou "other" (saudável, inconclusivo ou fora dessas categorias).
 - riskLevel: exatamente "alto", "médio" ou "baixo"
 - confidenceScore: entre 0.0 e 1.0
 - detectedIssues: [] se apenas um problema
@@ -170,6 +171,7 @@ Regras:
             .clamp(0.0, 1.0),
         detectedIssues: List<String>.from(diagnosisMap['detectedIssues'] ?? []),
         analyzedAt: DateTime.now(),
+        category: DiagnosisCategory.fromValue(diagnosisMap['category']),
       );
 
       dev.log(

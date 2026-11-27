@@ -21,11 +21,14 @@ class MainShell extends StatefulWidget {
 class _MainShellState extends State<MainShell> {
   int _currentIndex = 0;
 
-  List<Widget> get _pages => const [
-    HomeScreen(),
-    OccurrenceRadarScreen(),
-    HistoryScreen(),
-    ProfileScreen(),
+  List<Widget> get _pages => [
+    const HomeScreen(),
+    if (_currentIndex == 1)
+      const OccurrenceRadarScreen()
+    else
+      const SizedBox.shrink(),
+    const HistoryScreen(),
+    const ProfileScreen(),
   ];
 
   void _openCapture() {

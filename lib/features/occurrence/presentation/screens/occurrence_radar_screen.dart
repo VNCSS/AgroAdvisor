@@ -24,7 +24,7 @@ class OccurrenceRadarScreen extends StatefulWidget {
 
 class _OccurrenceRadarScreenState extends State<OccurrenceRadarScreen> {
   final _repo = OccurrenceRepository();
-  final _mapController = MapController();
+  late final _occurrences = _repo.watchAll();
 
   double? _lat;
   double? _lng;
@@ -155,9 +155,10 @@ class _OccurrenceRadarScreenState extends State<OccurrenceRadarScreen> {
 
           Expanded(
             child: StreamBuilder<List<OccurrenceModel>>(
-              stream: _repo.watchAll(),
+              stream: _occurrences,
               builder: (context, snapshot) {
-                if (snapshot.connectionState == ConnectionState.waiting) {
+                if (_loadingLocation ||
+                    snapshot.connectionState == ConnectionState.waiting) {
                   return const Center(child: CircularProgressIndicator());
                 }
 
@@ -169,7 +170,10 @@ class _OccurrenceRadarScreenState extends State<OccurrenceRadarScreen> {
                         o.latitude, o.longitude))
                     .toList();
 
-                if (all.isEmpty) {
+                final userLocation = (_lat != null && _lng != null)
+                    ? LatLng(_lat!, _lng!)
+                    : null;
+                if (all.isEmpty && userLocation == null) {
                   return const EmptyState(
                     icon: Icons.radar_rounded,
                     title: 'Nenhuma ocorrência no radar',
@@ -180,9 +184,8 @@ class _OccurrenceRadarScreenState extends State<OccurrenceRadarScreen> {
                 final sorted = _sorted(all);
                 final nearest = sorted.take(AppConstants.radarNearestCount).toList();
 
-                final center = (_lat != null && _lng != null)
-                    ? LatLng(_lat!, _lng!)
-                    : LatLng(all.first.latitude, all.first.longitude);
+                final center = userLocation ??
+                    LatLng(all.first.latitude, all.first.longitude);
 
                 return Column(
                   children: [
@@ -190,7 +193,6 @@ class _OccurrenceRadarScreenState extends State<OccurrenceRadarScreen> {
                     Expanded(
                       flex: 3,
                       child: FlutterMap(
-                        mapController: _mapController,
                         options: MapOptions(
                           initialCenter: center,
                           initialZoom: 13,
@@ -207,9 +209,9 @@ class _OccurrenceRadarScreenState extends State<OccurrenceRadarScreen> {
                           MarkerLayer(
                             markers: [
                               // Marcador do usuário
-                              if (_lat != null && _lng != null)
+                              if (userLocation != null)
                                 Marker(
-                                  point: center,
+                                  point: userLocation,
                                   width: 36,
                                   height: 36,
                                   child: Container(
@@ -259,11 +261,20 @@ class _OccurrenceRadarScreenState extends State<OccurrenceRadarScreen> {
                     ),
 
                     // ── Lista inferior ───────────────────────────────────────
-                    _NearestPanel(
-                      nearest: nearest,
-                      hasLocation: _lat != null,
-                      onTap: _showOccurrencePopup,
-                    ),
+                    if (nearest.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.all(AppSpacing.md),
+                        child: Text(
+                          'Nenhuma ocorrência no radar',
+                          style: AppTextStyles.bodySmall,
+                        ),
+                      )
+                    else
+                      _NearestPanel(
+                        nearest: nearest,
+                        hasLocation: userLocation != null,
+                        onTap: _showOccurrencePopup,
+                      ),
                   ],
                 );
               },

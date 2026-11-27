@@ -11,6 +11,7 @@ import '../../../../core/widgets/empty_state.dart';
 import '../../../../services/auth_service.dart';
 import '../../../../services/diagnosis_service.dart';
 import '../../../occurrence/data/occurrence_repository.dart';
+import '../../../occurrence/domain/diagnosis_model.dart';
 import '../../../occurrence/domain/occurrence_model.dart';
 import '../../../occurrence/presentation/screens/diagnosis_screen.dart';
 import '../../../occurrence/presentation/screens/occurrence_screen.dart';
@@ -26,13 +27,24 @@ class HistoryScreen extends StatefulWidget {
 
 class _HistoryScreenState extends State<HistoryScreen> {
   final _repo = OccurrenceRepository();
-  int _filterIndex = 0;
+  Stream<List<OccurrenceModel>>? _occurrences;
+  String? _userId;
+  DiagnosisCategory? _selectedCategory;
 
-  static const _filters = ['Todos', 'Doenças', 'Pragas', 'Solo'];
+  static const _filters = [
+    ('Todos', null),
+    ('Doenças', DiagnosisCategory.disease),
+    ('Pragas', DiagnosisCategory.pest),
+    ('Solo', DiagnosisCategory.soil),
+  ];
 
   @override
   Widget build(BuildContext context) {
     final userId = context.read<AuthService>().currentUser?.uid ?? '';
+    if (_userId != userId) {
+      _userId = userId;
+      _occurrences = _repo.watchByUser(userId);
+    }
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -59,11 +71,13 @@ class _HistoryScreenState extends State<HistoryScreen> {
               itemCount: _filters.length,
               separatorBuilder: (_, _) => const SizedBox(width: AppSpacing.sm),
               itemBuilder: (_, i) {
-                final selected = _filterIndex == i;
+                final (label, category) = _filters[i];
+                final selected = _selectedCategory == category;
                 return FilterChip(
-                  label: Text(_filters[i]),
+                  label: Text(label),
                   selected: selected,
-                  onSelected: (_) => setState(() => _filterIndex = i),
+                  onSelected: (_) =>
+                      setState(() => _selectedCategory = category),
                   selectedColor: AppColors.primaryContainer,
                   backgroundColor: AppColors.surface,
                   labelStyle: AppTextStyles.labelMedium.copyWith(
@@ -84,7 +98,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
           // ── Lista ────────────────────────────────────────────────────────
           Expanded(
             child: StreamBuilder<List<OccurrenceModel>>(
-              stream: _repo.watchByUser(userId),
+              stream: _occurrences,
               builder: (context, snapshot) {
                 if (snapshot.hasError) {
                   return Center(
@@ -118,8 +132,20 @@ class _HistoryScreenState extends State<HistoryScreen> {
                   );
                 }
 
-                final diagnosed = mine.where((o) => o.diagnosis != null).toList();
-                final pending = mine.where((o) => o.diagnosis == null).toList();
+                final category = _selectedCategory;
+                final visible = category == null
+                    ? mine
+                    : mine.where((o) => o.diagnosis?.historyCategory == category).toList();
+                if (visible.isEmpty) {
+                  return const EmptyState(
+                    icon: Icons.filter_list_off_rounded,
+                    title: 'Nenhum diagnóstico nesta categoria',
+                    subtitle: 'Selecione outro filtro para ver seus registros.',
+                  );
+                }
+
+                final diagnosed = visible.where((o) => o.diagnosis != null).toList();
+                final pending = visible.where((o) => o.diagnosis == null).toList();
                 final critical = diagnosed
                     .where((o) => o.diagnosis?.riskLevel.toLowerCase() == 'alto')
                     .length;
@@ -131,14 +157,13 @@ class _HistoryScreenState extends State<HistoryScreen> {
 
                     // ── Resumo do período ──────────────────────────────────
                     _StatsCard(
-                      total: mine.length,
+                      total: visible.length,
                       critical: critical,
                       diagnosed: diagnosed.length,
                     ),
                     const SizedBox(height: AppSpacing.md),
 
                     if (diagnosed.isNotEmpty) ...[
-                      // Lista todas as diagnosticadas (não há filtro de data).
                       _SectionLabel('DIAGNOSTICADAS'),
                       const SizedBox(height: AppSpacing.sm),
                       ...diagnosed.map((o) => _HistoryItem(key: ValueKey(o.id), occurrence: o)),
